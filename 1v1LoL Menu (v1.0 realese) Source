@@ -1,0 +1,603 @@
+// ==UserScript==
+// @name         1v1.LOL panel v4
+// @description  practice hack panel
+// @version      1
+// @match        *://*/*
+// @run-at       document-start
+// @grant        none
+// ==/UserScript==
+(() => {
+  if (window.__V1P) return;
+  window.__V1P = 'v1';
+  const H = location.hostname;
+  if (H.indexOf('1v1lol') < 0 && H.indexOf('1v1.lol') < 0 && H.indexOf('1v1.school') < 0) return;
+
+  const S = {
+    esp: true, xray: false, wire: false, fps: true, fovCircle: true, cross: false,
+    aim: false, smooth: 0.14, fov: 220, dead: 2, espCol: '#ff0000',
+    wireMax: 60000, wireMode: 'world', scale: 1
+  };
+
+  const U = new WeakMap();
+  const recs = [];
+  const seenP = new WeakSet();
+  const uniforms = new Set();
+  const patched = [];
+  const slots = { fly: 0, noclip: 0, tp: 0, build: 0, wall: 0 };
+  let MEM = null, scanRes = [], freeze = false, frames = 0, fps = 0, fpsT = 0;
+  let mx = 0, my = 0, hits = 0, lastGl = null, canvas = null, fatal = '';
+  let huntIdx = -1, huntList = null, huntLabel = '';
+
+  const rgb = () => {
+    const h = S.espCol.replace('#', '');
+    return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+  };
+
+  function hook(p, n, fn) {
+    if (!p || typeof p[n] !== 'function') return false;
+    p[n] = new Proxy(p[n], { apply(t, th, a) { return fn(t, th, a); } });
+    return true;
+  }
+  function put(s, needle, extra) {
+    const i = s.indexOf(needle);
+    return i < 0 ? null : s.slice(0, i) + extra + s.slice(i + needle.length);
+  }
+
+  hook(HTMLCanvasElement.prototype, 'getContext', (t, th, a) => {
+    if (a[1] && typeof a[1] === 'object') a[1].preserveDrawingBuffer = true;
+    const r = Reflect.apply(t, th, a);
+    if (r && r.canvas && r.canvas !== canvas) {
+      canvas = r.canvas;
+      try {
+        const wd = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+        const hd = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'height');
+        Object.defineProperty(canvas, 'width', { get() { return wd.get.call(this); }, set(v) { wd.set.call(this, Math.max(1, Math.round(v * S.scale))); } });
+        Object.defineProperty(canvas, 'height', { get() { return hd.get.call(this); }, set(v) { hd.set.call(this, Math.max(1, Math.round(v * S.scale))); } });
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        canvas.style.imageRendering = 'auto';
+      } catch {}
+    }
+    return r;
+  });
+
+  function hookProto(proto, tag) {
+    if (!proto || proto.__v1p) return;
+    proto.__v1p = true;
+    patched.push(tag);
+
+    hook(proto, 'shaderSource', (t, th, a) => {
+      const sh = a[0];
+      let s = a[1];
+      const is3 = s.indexOf('#version 300 es') > -1;
+      const vd = is3 ? 'out float vD;' : 'varying float vD;';
+      if (s.indexOf('gl_Position') > -1) {
+        sh._src = s;
+        if (s.indexOf('OutlineEnabled') > -1) sh._player = true;
+        let n = put(s, 'void main', vd + ' uniform bool enabled; uniform float threshold; void main');
+        if (n) {
+          const m = put(n, 'return;', 'vD = gl_Position.z; if (enabled && vD > threshold) gl_Position.z = 1.0;');
+          if (m) s = m;
+        }
+      } else if (s.indexOf('SV_Target0') > -1) {
+        sh._frag = s;
+        let n = put(s, 'void main', (is3 ? 'in float vD;' : 'varying float vD;') + ' uniform bool enabled; uniform float threshold; uniform vec4 espCol; void main');
+        if (n) {
+          const m = put(n, 'return;', 'if (enabled && vD > threshold) SV_Target0 = espCol;');
+          if (m) s = m;
+        }
+      }
+      return Reflect.apply(t, th, [sh, s]);
+    });
+
+    hook(proto, 'attachShader', (t, th, a) => {
+      const p = a[0], sh = a[1];
+      (p._s = p._s || []).push(sh);
+      if (sh._player) p._player = true;
+      return Reflect.apply(t, th, a);
+    });
+
+    hook(proto, 'getUniformLocation', (t, th, a) => {
+      const r = Reflect.apply(t, th, a);
+      if (r) { r.name = a[1]; r.program = a[0]; uniforms.add(a[1]); }
+      return r;
+    });
+
+    hook(proto, 'uniform4fv', (t, th, a) => {
+      const u = a[0];
+      if (u && u.program && u.name && u.name.indexOf('ObjectToWorld') > -1) u.program._ui = true;
+      return Reflect.apply(t, th, a);
+    });
+
+    const draw = (t, th, a) => {
+      const p = th.getParameter(th.CURRENT_PROGRAM);
+      if (p) {
+        const n = a[1];
+        let u = U.get(p);
+        if (!u) {
+          u = { en: th.getUniformLocation(p, 'enabled'), th: th.getUniformLocation(p, 'threshold'), col: th.getUniformLocation(p, 'espCol') };
+          U.set(p, u);
+        }
+        if (!seenP.has(p)) {
+          seenP.add(p);
+          const vs = (p._s || []).filter(s => s._src).map(s => s._src).join('\n');
+          const fs = (p._s || []).filter(s => s._frag).map(s => s._frag).join('\n');
+          recs.push({ p, max: 0, n: 0, player: !!p._player, ui: !!p._ui, vs, fs,
+            v3: vs.indexOf('#version 300 es') > -1, outline: vs.indexOf('OutlineEnabled') > -1,
+            attrs: (vs.match(/attribute |in /g) || []).length, uni: (vs + fs).split('uniform ').length - 1 });
+        }
+        for (const r of recs) if (r.p === p) { if (n > r.max) r.max = n; r.n++; break; }
+
+        const player = huntList ? huntList[huntIdx] === p : n > 3000;
+        if (u.en) th.uniform1i(u.en, (S.esp || S.aim) && player);
+        if (u.th) th.uniform1f(u.th, 4.5);
+        if (u.col) { const c = rgb(); th.uniform4f(u.col, c[0], c[1], c[2], 1); }
+        if (S.wire && !p._ui && n > 6 && n < S.wireMax && (S.wireMode === 'all' || !p._player)) a[0] = th.LINES;
+        if (player) lastGl = th;
+      }
+      return Reflect.apply(t, th, a);
+    };
+    hook(proto, 'drawElements', draw);
+    hook(proto, 'drawElementsInstanced', draw);
+    hook(proto, 'drawArrays', draw);
+    hook(proto, 'drawArraysInstanced', draw);
+  }
+
+  try {
+    hookProto(window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype, 'webgl2');
+    hookProto(window.WebGLRenderingContext && window.WebGLRenderingContext.prototype, 'webgl1');
+    hook(window, 'requestAnimationFrame', (t, th, a) => {
+      a[0] = new Proxy(a[0], { apply(tt, tth, aa) { try { tick(); } catch (e) { fatal = String(e); } return Reflect.apply(tt, tth, aa); } });
+      return Reflect.apply(t, th, a);
+    });
+  } catch (e) { fatal = String(e); }
+
+  // memory capture
+  function grab(i) { try { const m = i && i.exports && i.exports.memory; if (m && m.buffer) MEM = m; } catch {} }
+  const wI = WebAssembly.instantiate;
+  WebAssembly.instantiate = new Proxy(wI, { apply(t, th, a) { return Reflect.apply(t, th, a).then(r => { grab(r && r.instance); return r; }); } });
+  if (WebAssembly.instantiateStreaming) {
+    const wS = WebAssembly.instantiateStreaming;
+    WebAssembly.instantiateStreaming = new Proxy(wS, { apply(t, th, a) { return Reflect.apply(t, th, a).then(r => { grab(r && r.instance); return r; }); } });
+  }
+
+  function heap() { return MEM ? new Float32Array(MEM.buffer) : null; }
+
+  function tick() {
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) { fps = Math.round(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; }
+    const c = canvas;
+    if (!c) return;
+    if (S.fps) fpsEl.textContent = fps + ' fps';
+
+    const playing = document.pointerLockElement === c || c.style.cursor === 'none';
+    if (!S.aim || !lastGl || !playing) { mx = my = hits = 0; lastGl = null; return; }
+
+    const gl = lastGl;
+    const fov = Math.min(S.fov, Math.min(gl.canvas.width, gl.canvas.height));
+    const w = fov | 0, h = fov | 0;
+    if (w < 8 || h < 8) { lastGl = null; return; }
+    const px = new Uint8Array(w * h * 4);
+    const cx = gl.canvas.width / 2, cy = gl.canvas.height / 2;
+    gl.readPixels((cx - w / 2) | 0, (cy - h / 2) | 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+
+    const [er, eg, eb] = rgb().map(v => v * 255 | 0);
+    const pts = [];
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.abs(px[i] - er) < 30 && Math.abs(px[i + 1] - eg) < 30 && Math.abs(px[i + 2] - eb) < 30) {
+        const k = i / 4;
+        pts.push([(k % w) - w / 2, h / 2 - ((k / w) | 0)]);
+        if (pts.length > 4000) break;
+      }
+    }
+    if (pts.length) {
+      let best = pts[0], bd = Infinity;
+      for (const p of pts) { const d = p[0] * p[0] + p[1] * p[1]; if (d < bd) { bd = d; best = p; } }
+      const R2 = 90 * 90;
+      let sx = 0, sy = 0, k = 0;
+      for (const p of pts) {
+        const dx = p[0] - best[0], dy = p[1] - best[1];
+        if (dx * dx + dy * dy < R2) { sx += p[0]; sy += p[1]; k++; }
+      }
+      const tx = sx / k, ty = sy / k;
+      if (Math.abs(tx) > S.dead || Math.abs(ty) > S.dead) {
+        const cap = Math.max(1, S.fov * 0.08);
+        mx = Math.max(-cap, Math.min(cap, tx * S.smooth));
+        my = Math.max(-cap, Math.min(cap, ty * S.smooth));
+        const ev = new MouseEvent('mousemove', { movementX: mx, movementY: my, bubbles: true });
+        c.dispatchEvent(ev);
+        window.dispatchEvent(ev);
+      }
+    }
+    lastGl = null;
+  }
+
+  // scanner
+  function scan(v) {
+    const h = heap();
+    if (!h) return;
+    scanRes = [];
+    for (let i = 0; i < h.length; i++) {
+      if (h[i] > 1e-6 && Math.abs(h[i] - v) < 0.02) { scanRes.push(i); if (scanRes.length > 4000) break; }
+    }
+  }
+  function narrow(v) {
+    const h = heap();
+    if (!h) return;
+    scanRes = scanRes.filter(i => Math.abs(h[i] - v) < 0.02).slice(0, 4000);
+  }
+  function write(v) {
+    const h = heap();
+    if (!h) return;
+    for (const i of scanRes) h[i] = v;
+  }
+  setInterval(() => {
+    if (!freeze) return;
+    const h = heap();
+    if (!h) return;
+    const v = Number(writeEl.value) || 0;
+    for (const i of scanRes) h[i] = v;
+    for (const k in slots) if (slots[k]) h[slots[k]] = 1;
+  }, 120);
+
+  const ranked = () => recs.slice().sort((a, b) => (b.max + (b.outline ? 3000 : 0) - (b.ui ? 600 : 0)) - (a.max + (a.outline ? 3000 : 0) - (a.ui ? 600 : 0)));
+
+  function report() {
+    const L = [];
+    const top = ranked();
+    L.push('=== 1v1 GL REPORT v4 ===');
+    L.push('url: ' + location.href);
+    L.push('patched: ' + (patched.join(',') || 'NONE'));
+    L.push('fatal: ' + (fatal || 'none'));
+    L.push('memory: ' + (MEM ? MEM.buffer.byteLength + ' bytes' : 'NOT CAPTURED'));
+    L.push('canvas: ' + (canvas ? canvas.width + 'x' + canvas.height : 'none') + ' scale=' + S.scale + ' fps=' + fps);
+    L.push('programs: ' + recs.length + ' hunt=' + huntIdx);
+    L.push('');
+    L.push('--- ranked ---');
+    top.slice(0, 20).forEach((r, i) => {
+      L.push('#' + i + ' score=' + (r.max + (r.outline ? 3000 : 0) - (r.ui ? 600 : 0)) + ' max=' + r.max +
+        ' draws=' + r.n + ' v3=' + r.v3 + ' outline=' + r.outline + ' attrs=' + r.attrs + ' uni=' + r.uni + ' ui=' + r.ui);
+    });
+    L.push('');
+    L.push('--- top 3 sources ---');
+    top.slice(0, 3).forEach((r, i) => {
+      L.push('[#' + i + '] VERT: ' + r.vs.split('\n').join(' ').slice(0, 800));
+      L.push('[#' + i + '] FRAG: ' + r.fs.split('\n').join(' ').slice(0, 400));
+    });
+    L.push('settings: ' + JSON.stringify(S));
+    return L.join('\n');
+  }
+
+  // ---------- UI ----------
+  const css = document.createElement('style');
+  css.textContent = `
+#x1v{position:fixed;right:12px;top:12px;z-index:2147483647;width:290px;font:12px/1.45 ui-monospace,monospace;color:#c9d1d9;
+background:#0d1117f5;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px 40px #0009;overflow:hidden;
+animation:xpop .18s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes xpop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
+#x1v .hd{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid #21262d;cursor:grab;user-select:none;background:#11161d}
+#x1v .hd b{color:#58a6ff;font-weight:500}
+#x1v .hd .cl{margin-left:auto;color:#6e7681;cursor:pointer;padding:0 3px;transition:color .15s}
+#x1v .hd .cl:hover{color:#f85149}
+#x1v .tabs{display:flex;gap:2px;padding:5px 6px 0;border-bottom:1px solid #21262d;flex-wrap:wrap}
+#x1v .tab{padding:3px 7px;border-radius:6px 6px 0 0;color:#8b949e;cursor:pointer;font-size:11px;transition:background .15s,color .15s}
+#x1v .tab:hover{background:#161b22;color:#c9d1d9}
+#x1v .tab.on{background:#1f6feb22;color:#58a6ff;box-shadow:inset 0 -2px 0 #1f6feb}
+#x1v .body{padding:8px;max-height:min(60vh,430px);overflow:auto}
+#x1v .vw{display:none;animation:xfin .16s ease}
+#x1v .vw.on{display:block}
+@keyframes xfin{from{opacity:0;transform:translateX(4px)}to{opacity:1;transform:none}}
+#x1v .grp{color:#6e7681;font-size:10px;text-transform:uppercase;letter-spacing:.06em;margin:8px 0 4px}
+#x1v .grp:first-child{margin-top:0}
+#x1v .row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:6px;transition:background .12s}
+#x1v .row:hover{background:#161b22}
+#x1v .nm{flex:1;cursor:pointer;user-select:none}
+#x1v button{background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:3px 7px;font:inherit;font-size:11px;cursor:pointer;transition:background .14s,transform .1s,border-color .14s}
+#x1v button:hover{background:#30363d}
+#x1v button:active{transform:scale(.94)}
+#x1v button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+#x1v button.dg{background:#8b1d1d;border-color:#a33}
+#x1v .q{width:14px;height:14px;line-height:13px;text-align:center;border-radius:50%;border:1px solid #30363d;color:#8b949e;font-size:9px;cursor:help;flex:none;transition:all .15s}
+#x1v .q:hover{background:#1f6feb;border-color:#1f6feb;color:#fff}
+#x1v input[type=text],#x1v input[type=number]{background:#010409;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:3px 6px;font:inherit;width:100%;transition:border-color .15s}
+#x1v input:focus{outline:none;border-color:#1f6feb}
+#x1v input[type=range]{width:100%;accent-color:#1f6feb}
+#x1v .lbl{display:flex;justify-content:space-between;color:#8b949e;font-size:11px;margin-top:7px}
+#x1v .st{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+#x1v textarea{width:100%;height:120px;background:#010409;color:#8b949e;border:1px solid #30363d;border-radius:6px;font:10px monospace;margin-top:6px;padding:4px}
+#x1v .ft{padding:5px 9px;border-top:1px solid #21262d;color:#6e7681;font-size:10px;display:flex;justify-content:space-between}
+#tip{position:fixed;z-index:2147483647;max-width:210px;background:#1c2128;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font:11px/1.4 ui-monospace,monospace;pointer-events:none;opacity:0;transition:opacity .12s}
+#tip.on{opacity:1}
+#reopen{position:fixed;right:12px;top:12px;z-index:2147483646;background:#1f6feb;color:#fff;border:0;border-radius:7px;padding:6px 10px;font:12px ui-monospace,monospace;cursor:pointer;display:none;animation:xpop .18s}
+#xcr{position:fixed;left:50%;top:50%;width:0;height:0;z-index:2147483645;pointer-events:none;display:none}
+#xcr:before,#xcr:after{content:'';position:absolute;background:#00ff88}
+#xcr:before{width:1px;height:9px;left:0;top:-4px}
+#xcr:after{height:1px;width:9px;top:0;left:-4px}
+#xfc{position:fixed;left:50%;top:50%;border:1px solid #ffffff44;border-radius:50%;z-index:2147483644;pointer-events:none;transform:translate(-50%,-50%);display:none}`;
+  document.documentElement.append(css);
+
+  const TIPS = {
+    esp: 'Draws players as solid silhouettes through walls so you can track them.',
+    xray: 'Pushes world geometry behind you so terrain does not block your view.',
+    wire: 'Renders meshes as edges. Costs frames on big meshes, so it is capped by max verts.',
+    fps: 'Shows the frame counter in the panel footer.',
+    cross: 'Draws a green cross at screen centre.',
+    fovCircle: 'Draws the aim search circle so you can see the aimbot range.',
+    aim: 'Smoothly pulls the crosshair onto the nearest player inside the FOV circle.',
+    smooth: 'Fraction of the remaining distance moved per frame. Lower is smoother, higher is snappier.',
+    fov: 'Pixel radius the aimbot searches around the crosshair.',
+    dead: 'Pixel offsets below this are ignored, stopping jitter on a locked target.',
+    espCol: 'Colour used for ESP silhouettes. The aimbot matches this colour too.',
+    wireMax: 'Meshes above this vertex count stay solid while wireframe is on. Raise for more wire, lower for speed.',
+    wireMode: 'world = only player models go wireframe. all = everything.',
+    scale: 'Renders at a fraction of native resolution and upscales. Big FPS win, blurrier image.',
+    fly: 'Freezes a scanned 0/1 flag at 1. Fly needs its own address; scan while airborne.',
+    noclip: 'Freezes a scanned flag so collision is skipped. Scan 0 then 1 while inside a wall.',
+    tp: 'Click teleport. Bind the address that changes when you move position.',
+    build: 'Build anywhere, ignoring the grid. Bind the placement-valid flag.',
+    wall: 'Bullets pass through walls. Bind the line-of-sight or penetration flag.'
+  };
+
+  const HACKS = [
+    ['Visual', [
+      ['esp', 'Player ESP', 'KeyE'],
+      ['xray', 'X-ray world', 'KeyX'],
+      ['wire', 'Wireframe', 'KeyW'],
+      ['cross', 'Crosshair', ''],
+      ['fovCircle', 'Show FOV circle', ''],
+      ['fps', 'FPS counter', '']
+    ]],
+    ['Aim', [['aim', 'Aimbot', 'KeyT']]],
+    ['Memory hacks (scan + bind)', [
+      ['fly', 'Fly', 'KeyF'],
+      ['noclip', 'Noclip', 'KeyN'],
+      ['tp', 'Click teleport', 'KeyC'],
+      ['build', 'Build anywhere', 'KeyB'],
+      ['wall', 'Bullets through walls', 'KeyG']
+    ]]
+  ];
+
+  const panel = document.createElement('div');
+  panel.id = 'x1v';
+  panel.innerHTML = `
+    <div class="hd"><b>1v1 panel v4</b><span class="cl" data-x>✕</span></div>
+    <div class="tabs">
+      <span class="tab on" data-t="hacks">hacks</span>
+      <span class="tab" data-t="settings">settings</span>
+      <span class="tab" data-t="memory">memory</span>
+      <span class="tab" data-t="dump">dump</span>
+      <span class="tab" data-t="info">info</span>
+    </div>
+    <div class="body">
+      <div class="vw on" data-v="hacks">
+        <input type="text" data-search placeholder="search hacks…">
+        <div data-list></div>
+      </div>
+      <div class="vw" data-v="settings">
+        <div class="lbl"><span>smooth <span data-v2="smooth"></span></span><span class="q" data-tip="smooth">?</span></div>
+        <input type="range" data-r="smooth" min="0.03" max="0.5" step="0.01">
+        <div class="lbl"><span>fov <span data-v2="fov"></span></span><span class="q" data-tip="fov">?</span></div>
+        <input type="range" data-r="fov" min="80" max="500" step="10">
+        <div class="lbl"><span>deadzone <span data-v2="dead"></span></span><span class="q" data-tip="dead">?</span></div>
+        <input type="range" data-r="dead" min="0" max="20" step="1">
+        <div class="lbl"><span>wire max verts <span data-v2="wireMax"></span></span><span class="q" data-tip="wireMax">?</span></div>
+        <input type="range" data-r="wireMax" min="5000" max="300000" step="5000">
+        <div class="lbl"><span>render scale <span data-v2="scale"></span></span><span class="q" data-tip="scale">?</span></div>
+        <input type="range" data-r="scale" min="0.35" max="1" step="0.05">
+        <div class="lbl"><span>esp colour</span><span class="q" data-tip="espCol">?</span></div>
+        <input type="text" data-r="espCol" maxlength="7">
+        <div class="st"><button data-preset="perf">performance preset</button><button data-preset="quality">quality preset</button><button data-preset="reset">reset</button></div>
+      </div>
+      <div class="vw" data-v="memory">
+        <div style="color:#8b949e;font-size:11px">Attach: <b data-mem>waiting</b></div>
+        <div class="lbl"><span>value to scan</span><span class="q" data-tip="scan">?</span></div>
+        <input type="number" data-scanv placeholder="e.g. 100">
+        <div class="st"><button data-scan>first scan</button><button data-narrow>narrow</button><button data-clear>clear</button></div>
+        <div class="lbl"><span>results <b data-count>0</b></span></div>
+        <div data-res style="font-size:10px;color:#58a6ff;max-height:90px;overflow:auto"></div>
+        <div class="lbl"><span>write value</span></div>
+        <input type="number" data-writev placeholder="new value">
+        <div class="st"><button data-write>write all</button><button data-freeze>freeze</button></div>
+        <div class="st" data-binds></div>
+      </div>
+      <div class="vw" data-v="dump">
+        <div class="st"><button data-dump>dump report</button><button data-hunt>hunt</button><button data-copy>copy</button></div>
+        <textarea data-out readonly></textarea>
+      </div>
+      <div class="vw" data-v="info">
+        <div style="color:#8b949e;line-height:1.6">
+          <b style="color:#c9d1d9">1v1 panel v4</b><br>
+          Render hacks hook WebGL directly. Gameplay hacks need a scanned address.<br><br>
+          Keys: E esp · X xray · W wire · T aim · F fly · N noclip · C tp · B build · G wall · H hunt · / toggle panel<br><br>
+          Workflow for a memory hack: play, open memory, scan a value, change it in game, narrow, bind it here, toggle on.<br><br>
+          Practice only.
+        </div>
+      </div>
+    </div>
+    <div class="ft"><span data-status></span><span data-fps></span></div>`;
+
+  const reopen = document.createElement('button');
+  reopen.id = 'reopen';
+  reopen.textContent = '1v1 panel';
+  const tip = document.createElement('div');
+  tip.id = 'tip';
+  const xcr = document.createElement('div');
+  xcr.id = 'xcr';
+  const xfc = document.createElement('div');
+  xfc.id = 'xfc';
+
+  const el = s => panel.querySelector(s);
+  const listEl = el('[data-list]');
+  const outEl = el('[data-out]');
+  const scanEl = el('[data-scanv]');
+  const writeEl = el('[data-writev]');
+  const countEl = el('[data-count]');
+  const resEl = el('[data-res]');
+  const statusEl = el('[data-status]');
+  const fpsEl = el('[data-fps]');
+  const memEl = el('[data-mem]');
+  const bindsEl = el('[data-binds]');
+
+  function buildList(filter) {
+    const f = (filter || '').toLowerCase();
+    listEl.textContent = '';
+    for (const [grp, items] of HACKS) {
+      const shown = items.filter(([id, name]) => !f || name.toLowerCase().indexOf(f) > -1 || id.indexOf(f) > -1);
+      if (!shown.length) continue;
+      const g = document.createElement('div');
+      g.className = 'grp';
+      g.textContent = grp;
+      listEl.append(g);
+      for (const [id, name, key] of shown) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = '<span class="nm" data-k="' + id + '">' + name + (key ? ' <span style="color:#6e7681">[' + key.replace('Key', '') + ']</span>' : '') + '</span>'
+          + '<span class="q" data-tip="' + id + '">?</span>'
+          + (id in slots ? '<button data-bind="' + id + '">bind</button>' : '')
+          + '<button data-sw="' + id + '"></button>';
+        listEl.append(row);
+      }
+    }
+  }
+
+  function paint() {
+    panel.querySelectorAll('[data-sw]').forEach(b => {
+      const k = b.dataset.sw;
+      b.classList.toggle('on', !!S[k]);
+      b.textContent = S[k] ? 'on' : 'off';
+    });
+    panel.querySelectorAll('[data-v2]').forEach(s => s.textContent = S[s.dataset.v2]);
+    panel.querySelectorAll('[data-r]').forEach(r => { if (r.type !== 'text') r.value = S[r.dataset.r]; else if (document.activeElement !== r) r.value = S[r.dataset.r]; });
+    el('[data-hunt]').classList.toggle('on', huntIdx >= 0);
+    el('[data-freeze]').classList.toggle('on', freeze);
+    bindsEl.textContent = '';
+    for (const k in slots) {
+      const b = document.createElement('span');
+      b.style.cssText = 'font-size:10px;color:' + (slots[k] ? '#3fb950' : '#6e7681');
+      b.textContent = k + ':' + (slots[k] ? '0x' + slots[k].toString(16) : '-') + '  ';
+      bindsEl.append(b);
+    }
+    memEl.textContent = MEM ? MEM.buffer.byteLength + ' B' : 'waiting';
+    countEl.textContent = scanRes.length;
+    resEl.textContent = scanRes.slice(0, 40).map(i => '0x' + i.toString(16)).join(' ');
+    statusEl.textContent = (canvas ? 'ok' : 'no canvas') + ' · ' + (patched.join(',') || 'none');
+    xcr.style.display = S.cross ? 'block' : 'none';
+    xfc.style.display = S.fovCircle ? 'block' : 'none';
+    xfc.style.width = xfc.style.height = S.fov * 2 + 'px';
+  }
+
+  function mount() {
+    const host = document.body || document.documentElement;
+    if (!host) return setTimeout(mount, 50);
+    host.append(reopen, panel, tip, xcr, xfc);
+    buildList('');
+    paint();
+  }
+  mount();
+  setInterval(paint, 700);
+
+  // drag
+  let drag = null;
+  const hd = el('.hd');
+  hd.addEventListener('pointerdown', e => {
+    if (e.target.dataset.x !== undefined) return;
+    const r = panel.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    panel.style.transition = 'none';
+    panel.style.right = 'auto';
+    panel.style.left = r.left + 'px';
+    panel.style.top = r.top + 'px';
+    hd.setPointerCapture(e.pointerId);
+  });
+  hd.addEventListener('pointermove', e => {
+    if (!drag) return;
+    panel.style.left = Math.max(0, Math.min(innerWidth - 80, e.clientX - drag.dx)) + 'px';
+    panel.style.top = Math.max(0, Math.min(innerHeight - 50, e.clientY - drag.dy)) + 'px';
+  });
+  hd.addEventListener('pointerup', () => {
+    drag = null;
+    panel.style.transition = 'left .18s ease, top .18s ease';
+  });
+
+  // tooltip
+  document.addEventListener('mouseover', e => {
+    const q = e.target.closest('.q');
+    if (!q || !q.dataset.tip) return;
+    tip.textContent = TIPS[q.dataset.tip] || '';
+    const r = q.getBoundingClientRect();
+    tip.style.left = Math.max(4, r.left - 190) + 'px';
+    tip.style.top = r.bottom + 6 + 'px';
+    tip.classList.add('on');
+  });
+  document.addEventListener('mouseout', e => {
+    if (e.target.closest('.q')) tip.classList.remove('on');
+  });
+
+  panel.onclick = e => {
+    const t = e.target;
+    const tab = t.closest('.tab');
+    if (tab) {
+      panel.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === tab));
+      panel.querySelectorAll('.vw').forEach(v => v.classList.toggle('on', v.dataset.v === tab.dataset.t));
+      return;
+    }
+    const sw = t.closest('[data-sw]');
+    if (sw) { const k = sw.dataset.sw; S[k] = !S[k]; paint(); return; }
+    const bd = t.closest('[data-bind]');
+    if (bd) {
+      if (!scanRes.length) return;
+      slots[bd.dataset.bind] = scanRes[0];
+      paint();
+      return;
+    }
+    const nm = t.closest('.nm');
+    if (nm) { const k = nm.dataset.k; S[k] = !S[k]; paint(); return; }
+    if (t.dataset.x !== undefined) { panel.style.display = 'none'; reopen.style.display = 'block'; return; }
+    if (t.dataset.scan !== undefined) { scan(Number(scanEl.value)); paint(); return; }
+    if (t.dataset.narrow !== undefined) { narrow(Number(scanEl.value)); paint(); return; }
+    if (t.dataset.clear !== undefined) { scanRes = []; paint(); return; }
+    if (t.dataset.write !== undefined) { write(Number(writeEl.value)); return; }
+    if (t.dataset.freeze !== undefined) { freeze = !freeze; paint(); return; }
+    if (t.dataset.preset) {
+      const p = t.dataset.preset;
+      if (p === 'perf') Object.assign(S, { wire: false, xray: false, fovCircle: false, scale: 0.6, wireMax: 20000 });
+      if (p === 'quality') Object.assign(S, { wire: true, xray: false, fovCircle: true, scale: 1, wireMax: 200000 });
+      if (p === 'reset') Object.assign(S, { smooth: 0.14, fov: 220, dead: 2, wireMax: 60000, scale: 1, espCol: '#ff0000', wireMode: 'world' });
+      paint();
+      return;
+    }
+    if (t.dataset.hunt !== undefined) {
+      huntList = ranked();
+      huntIdx++;
+      if (huntIdx >= huntList.length) { huntIdx = -1; huntList = null; }
+      paint();
+      return;
+    }
+    if (t.dataset.dump !== undefined) { outEl.value = report(); return; }
+    if (t.dataset.copy !== undefined) {
+      navigator.clipboard.writeText(outEl.value).catch(() => { outEl.select(); document.execCommand('copy'); });
+      return;
+    }
+  };
+
+  panel.oninput = e => {
+    const r = e.target.dataset.r;
+    if (r) { S[r] = e.target.type === 'text' ? e.target.value : Number(e.target.value); paint(); }
+    if (e.target.dataset.search !== undefined) buildList(e.target.value);
+  };
+
+  reopen.onclick = () => { reopen.style.display = 'none'; panel.style.display = 'block'; paint(); };
+
+  addEventListener('keyup', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const m = { KeyE: 'esp', KeyX: 'xray', KeyW: 'wire', KeyT: 'aim', KeyF: 'fly', KeyN: 'noclip', KeyC: 'tp', KeyB: 'build', KeyG: 'wall' }[e.code];
+    if (m) { S[m] = !S[m]; paint(); }
+    if (e.code === 'KeyH') { huntList = ranked(); huntIdx++; if (huntIdx >= huntList.length) { huntIdx = -1; huntList = null; } paint(); }
+    if (e.code === 'Slash') {
+      const hidden = panel.style.display === 'none';
+      panel.style.display = hidden ? 'block' : 'none';
+      reopen.style.display = hidden ? 'none' : 'block';
+    }
+  });
+})();
