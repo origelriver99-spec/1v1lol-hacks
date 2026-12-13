@@ -331,4 +331,317 @@ background:#0d1117;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px
 @keyframes xp{from{opacity:0;transform:translateY(-8px) scale(.96)}to{opacity:1;transform:none}}
 #x1v .hd{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid #21262d;cursor:grab;user-select:none;background:#11161d}
 #x1v .hd b{color:#58a6ff;font-weight:500}
-#x1v .hd .cl{margin-left:auto;color:#6e7681;cursor:pointer;padding:0 3
+#x1v .hd .cl{margin-left:auto;color:#6e7681;cursor:pointer;padding:0 3px;transition:color .15s,transform .15s}
+#x1v .hd .cl:hover{color:#f85149;transform:rotate(90deg)}
+#x1v .tabs{display:flex;gap:2px;padding:5px 6px 0;border-bottom:1px solid #21262d;flex-wrap:wrap}
+#x1v .tab{padding:3px 6px;border-radius:6px 6px 0 0;color:#8b949e;cursor:pointer;font-size:11px;transition:background .15s,color .15s,transform .1s}
+#x1v .tab:hover{background:#161b22;color:#c9d1d9}
+#x1v .tab:active{transform:scale(.95)}
+#x1v .tab.on{background:#1f6feb22;color:#58a6ff;box-shadow:inset 0 -2px 0 #1f6feb}
+#x1v .body{padding:8px;max-height:min(58vh,420px);overflow:auto}
+#x1v .vw{display:none;animation:xf .16s ease}
+#x1v .vw.on{display:block}
+@keyframes xf{from{opacity:0;transform:translateX(5px)}to{opacity:1;transform:none}}
+#x1v .grp{color:#6e7681;font-size:10px;text-transform:uppercase;letter-spacing:.06em;margin:8px 0 4px}
+#x1v .grp:first-child{margin-top:0}
+#x1v .row{display:flex;align-items:center;gap:5px;padding:3px 4px;border-radius:6px;transition:background .12s}
+#x1v .row:hover{background:#161b22}
+#x1v .nm{flex:1;cursor:pointer;user-select:none}
+#x1v button{background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:3px 7px;font:inherit;font-size:11px;cursor:pointer;transition:background .14s,transform .1s,border-color .14s}
+#x1v button:hover{background:#30363d}
+#x1v button:active{transform:scale(.93)}
+#x1v button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+#x1v button.key{min-width:34px;color:#58a6ff}
+#x1v button.key.listen{background:#8b5a00;border-color:#d29922;color:#fff}
+#x1v button.dg{background:#8b1d1d;border-color:#a33}
+#x1v .q{width:14px;height:14px;line-height:13px;text-align:center;border-radius:50%;border:1px solid #30363d;color:#8b949e;font-size:9px;cursor:help;flex:none;transition:all .15s}
+#x1v .q:hover{background:#1f6feb;border-color:#1f6feb;color:#fff;transform:scale(1.15)}
+#x1v input[type=text],#x1v input[type=number],#x1v select{background:#010409;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:3px 6px;font:inherit;width:100%;transition:border-color .15s}
+#x1v input:focus,#x1v select:focus{outline:none;border-color:#1f6feb}
+#x1v input[type=range]{width:100%;accent-color:#1f6feb}
+#x1v .lbl{display:flex;justify-content:space-between;color:#8b949e;font-size:11px;margin-top:7px}
+#x1v .st{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+#x1v textarea{width:100%;height:130px;background:#010409;color:#8b949e;border:1px solid #30363d;border-radius:6px;font:10px monospace;margin-top:6px;padding:4px}
+#x1v .ft{padding:5px 9px;border-top:1px solid #21262d;color:#6e7681;font-size:10px;display:flex;justify-content:space-between}
+#tip{position:fixed;z-index:2147483647;max-width:215px;background:#1c2128;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font:11px/1.4 ui-monospace,monospace;pointer-events:none;opacity:0;transition:opacity .12s}
+#tip.on{opacity:1}
+#reopen{position:fixed;right:12px;top:12px;z-index:2147483646;background:#1f6feb;color:#fff;border:0;border-radius:7px;padding:6px 10px;font:12px ui-monospace,monospace;cursor:pointer;display:none;animation:xp .18s}
+#xcr{position:fixed;left:50%;top:50%;z-index:2147483645;pointer-events:none;display:none}
+#xcr:before,#xcr:after{content:'';position:absolute;background:#00ff88}
+#xcr:before{width:1px;height:9px;left:0;top:-4px}
+#xcr:after{height:1px;width:9px;top:0;left:-4px}
+#xfc{position:fixed;left:50%;top:50%;border:1px solid #ffffff33;border-radius:50%;z-index:2147483644;pointer-events:none;transform:translate(-50%,-50%);display:none}`;
+  document.documentElement.append(css);
+
+  const panel = document.createElement('div');
+  panel.id = 'x1v';
+  panel.style.opacity = S.opac;
+  panel.innerHTML = `
+  <div class="hd"><b>1v1 panel v1.04</b><span class="cl" data-x>✕</span></div>
+  <div class="tabs">
+    <span class="tab on" data-t="hacks">hacks</span><span class="tab" data-t="wizard">wizard</span>
+    <span class="tab" data-t="settings">settings</span><span class="tab" data-t="keys">keys</span>
+    <span class="tab" data-t="dump">dump</span><span class="tab" data-t="info">info</span>
+  </div>
+  <div class="body">
+    <div class="vw on" data-v="hacks">
+      <input type="text" data-search placeholder="search hacks…">
+      <div data-list></div>
+    </div>
+    <div class="vw" data-v="wizard">
+      <div style="color:#8b949e;font-size:11px;margin-bottom:6px">Finds the memory flag for a hack, then turns it on.</div>
+      <select data-whack>
+        <option value="">choose a hack…</option>
+        <option value="fly">Fly</option><option value="noclip">Noclip</option>
+        <option value="tp">Click teleport</option><option value="build">Build anywhere</option>
+        <option value="wall">Bullets through walls</option><option value="speed">Move speed</option>
+        <option value="jump">Jump height</option>
+      </select>
+      <div class="st"><button data-wstart>step 1 — scan while OFF</button></div>
+      <div data-wmsg style="font-size:11px;color:#8b949e;margin-top:8px;min-height:34px;white-space:pre-wrap"></div>
+      <div class="st"><button data-wstep2 style="display:none">step 2 — scan while ON</button><button data-wcancel style="display:none">cancel</button></div>
+      <div class="lbl"><span>found flags</span></div>
+      <div data-wres style="font-size:10px;color:#3fb950;max-height:70px;overflow:auto"></div>
+    </div>
+    <div class="vw" data-v="settings">
+      <div class="lbl"><span>smooth <span data-v2="smooth"></span></span><span class="q" data-tip="smooth">?</span></div>
+      <input type="range" data-r="smooth" min="0.03" max="0.5" step="0.01">
+      <div class="lbl"><span>fov <span data-v2="fov"></span></span><span class="q" data-tip="fov">?</span></div>
+      <input type="range" data-r="fov" min="80" max="500" step="10">
+      <div class="lbl"><span>deadzone <span data-v2="dead"></span></span><span class="q" data-tip="dead">?</span></div>
+      <input type="range" data-r="dead" min="0" max="20" step="1">
+      <div class="lbl"><span>aim every N frames <span data-v2="aimEvery"></span></span><span class="q" data-tip="aimEvery">?</span></div>
+      <input type="range" data-r="aimEvery" min="1" max="5" step="1">
+      <div class="lbl"><span>wire max verts <span data-v2="wireMax"></span></span><span class="q" data-tip="wireMax">?</span></div>
+      <input type="range" data-r="wireMax" min="5000" max="300000" step="5000">
+      <div class="lbl"><span>render scale <span data-v2="scale"></span></span><span class="q" data-tip="scale">?</span></div>
+      <input type="range" data-r="scale" min="0.35" max="1" step="0.05">
+      <div class="lbl"><span>fps cap <span data-v2="fpsCap"></span></span><span class="q" data-tip="fpsCap">?</span></div>
+      <input type="range" data-r="fpsCap" min="0" max="240" step="10">
+      <div class="lbl"><span>panel opacity <span data-v2="opac"></span></span><span class="q" data-tip="opac">?</span></div>
+      <input type="range" data-r="opac" min="0.4" max="1" step="0.02">
+      <div class="lbl"><span>esp colour</span><span class="q" data-tip="espCol">?</span></div>
+      <input type="text" data-r="espCol" maxlength="7">
+      <div class="st"><button data-preset="perf">performance</button><button data-preset="quality">quality</button><button data-preset="compat">compat</button><button data-preset="reset">reset</button></div>
+    </div>
+    <div class="vw" data-v="keys">
+      <div style="color:#8b949e;font-size:11px;margin-bottom:6px">Click a key, then press the new one.</div>
+      <div data-keys></div>
+    </div>
+    <div class="vw" data-v="dump">
+      <div class="st"><button data-dump>dump report</button><button data-hunt>hunt</button><button data-pin>pin</button><button data-copy>copy</button></div>
+      <textarea data-out readonly></textarea>
+      <div class="lbl"><span>manual scan</span></div>
+      <input type="number" data-scanv placeholder="value">
+      <div class="st"><button data-scan>scan</button><button data-narrow>narrow</button><button data-write>write</button><button data-freeze>freeze</button></div>
+      <input type="number" data-writev placeholder="write value">
+      <div data-res style="font-size:10px;color:#58a6ff;max-height:60px;overflow:auto"></div>
+    </div>
+    <div class="vw" data-v="info">
+      <div style="color:#8b949e;line-height:1.65">
+        <b style="color:#c9d1d9">1v1 panel v1.04</b><br>
+        Canvas tampering is now opt-in: scale only applies after you move the slider, and only to the WebGL canvas.<br><br>
+        If the game will not boot, press compat, or turn memHook off and reload, then tell me which one fixed it.<br><br>
+        <b>Build</b><br>
+        <input type="text" data-r="build" placeholder="e.g. v1.02">
+        <div class="st"><button class="dg" data-safe>safe reset + reload</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="ft"><span data-status></span><span data-fps></span></div>`;
+
+  const reopen = document.createElement('button'); reopen.id = 'reopen'; reopen.textContent = '1v1 panel';
+  const tip = document.createElement('div'); tip.id = 'tip';
+  const xcr = document.createElement('div'); xcr.id = 'xcr';
+  const xfc = document.createElement('div'); xfc.id = 'xfc';
+
+  const el = s => panel.querySelector(s);
+  const listEl = el('[data-list]'), outEl = el('[data-out]'), scanEl = el('[data-scanv]'), writeEl = el('[data-writev]');
+  const resEl = el('[data-res]'), statusEl = el('[data-status]'), fpsEl = el('[data-fps]');
+  const wmsg = el('[data-wmsg]'), wres = el('[data-wres]');
+  let wiz = { hack: '', set: null };
+  let listening = null;
+
+  function buildList(f) {
+    const q = (f || '').toLowerCase();
+    listEl.textContent = '';
+    for (const [grp, items] of HACKS) {
+      const shown = items.filter(([id, name]) => !q || name.toLowerCase().indexOf(q) > -1 || id.indexOf(q) > -1);
+      if (!shown.length) continue;
+      const g = document.createElement('div'); g.className = 'grp'; g.textContent = grp; listEl.append(g);
+      for (const [id, name] of shown) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = '<span class="nm" data-k="' + id + '">' + name + '</span><span class="q" data-tip="' + id + '">?</span>'
+          + (K[id] ? '<span style="color:#6e7681;font-size:10px">' + K[id].replace('Key','') + '</span>' : '')
+          + (GUNS.indexOf(id) > -1 ? '<button data-find="' + id + '">find</button><button data-bind="' + id + '">bind</button>' : '')
+          + '<button data-sw="' + id + '"></button>';
+        listEl.append(row);
+      }
+    }
+  }
+  function buildKeys() {
+    const box = el('[data-keys]');
+    box.textContent = '';
+    for (const id in K) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<span class="nm">' + id + '</span><button class="key" data-kset="' + id + '">' + K[id].replace('Key','') + '</button>';
+      box.append(row);
+    }
+  }
+
+  function paint() {
+    panel.querySelectorAll('[data-sw]').forEach(b => { const k = b.dataset.sw; b.classList.toggle('on', !!S[k]); b.textContent = S[k] ? 'on' : 'off'; });
+    panel.querySelectorAll('[data-v2]').forEach(s => s.textContent = S[s.dataset.v2]);
+    panel.querySelectorAll('[data-r]').forEach(r => { if (r.type === 'text') { if (document.activeElement !== r) r.value = S[r.dataset.r]; } else r.value = S[r.dataset.r]; });
+    panel.style.opacity = S.opac;
+    el('[data-freeze]').classList.toggle('on', freeze);
+    el('[data-hunt]').classList.toggle('on', huntIdx >= 0);
+    resEl.textContent = scanRes.slice(0, 30).map(i => '0x' + i.toString(16)).join(' ');
+    const bad = glCanvas && glCanvas.width < 10;
+    statusEl.textContent = (glCanvas ? (bad ? 'canvas ' + glCanvas.width + 'x' + glCanvas.height : 'ok') : 'no gl canvas')
+      + ' · ' + (patched.join(',') || 'none') + ' · tgt ' + (autoLabel || '-');
+    xcr.style.display = S.cross ? 'block' : 'none';
+    xfc.style.display = S.fovCircle && S.aim ? 'block' : 'none';
+    xfc.style.width = xfc.style.height = S.fov * 2 + 'px';
+  }
+
+  function mount() {
+    const host = document.body || document.documentElement;
+    if (!host) return setTimeout(mount, 50);
+    host.append(reopen, panel, tip, xcr, xfc);
+    buildList(''); buildKeys(); paint();
+  }
+  mount();
+  setInterval(paint, 800);
+
+  let drag = null;
+  const hd = el('.hd');
+  hd.addEventListener('pointerdown', e => {
+    if (e.target.dataset.x !== undefined) return;
+    const r = panel.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    panel.style.transition = 'none'; panel.style.right = 'auto';
+    panel.style.left = r.left + 'px'; panel.style.top = r.top + 'px';
+    hd.setPointerCapture(e.pointerId);
+  });
+  hd.addEventListener('pointermove', e => {
+    if (!drag) return;
+    panel.style.left = Math.max(0, Math.min(innerWidth - 90, e.clientX - drag.dx)) + 'px';
+    panel.style.top = Math.max(0, Math.min(innerHeight - 50, e.clientY - drag.dy)) + 'px';
+  });
+  hd.addEventListener('pointerup', () => { drag = null; panel.style.transition = 'left .2s ease, top .2s ease'; });
+
+  document.addEventListener('mouseover', e => {
+    const q = e.target.closest('.q');
+    if (!q || !q.dataset.tip) return;
+    tip.textContent = TIPS[q.dataset.tip] || '';
+    const r = q.getBoundingClientRect();
+    tip.style.left = Math.max(4, Math.min(innerWidth - 220, r.left - 180)) + 'px';
+    tip.style.top = r.bottom + 6 + 'px';
+    tip.classList.add('on');
+  });
+  document.addEventListener('mouseout', e => { if (e.target.closest('.q')) tip.classList.remove('on'); });
+
+  panel.onclick = e => {
+    const t = e.target;
+    const tab = t.closest('.tab');
+    if (tab) { panel.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === tab)); panel.querySelectorAll('.vw').forEach(v => v.classList.toggle('on', v.dataset.v === tab.dataset.t)); return; }
+    const ks = t.closest('[data-kset]');
+    if (ks) { listening = ks.dataset.kset; panel.querySelectorAll('[data-kset]').forEach(b => b.classList.toggle('listen', b === ks)); ks.textContent = '…'; return; }
+    const sw = t.closest('[data-sw]'); if (sw) { const k = sw.dataset.sw; S[k] = !S[k]; save(); paint(); return; }
+    const nm = t.closest('.nm'); if (nm && nm.dataset.k) { const k = nm.dataset.k; S[k] = !S[k]; save(); paint(); return; }
+    const fi = t.closest('[data-find]');
+    if (fi) { scanNear(SUGGEST[fi.dataset.find]); paint(); return; }
+    const bi = t.closest('[data-bind]');
+    if (bi) {
+      const k = bi.dataset.bind;
+      if (!scanRes.length) { outEl.value = 'nothing scanned — press find first'; return; }
+      vslots[k] = { a: scanRes[0], v: TARGET[k] };
+      S[k] = true; save(); paint();
+      return;
+    }
+    if (t.dataset.x !== undefined) { panel.style.display = 'none'; reopen.style.display = 'block'; return; }
+    if (t.dataset.wstart !== undefined) {
+      const hk = el('[data-whack]').value;
+      if (!hk) { wmsg.textContent = 'Pick a hack first.'; return; }
+      wiz = { hack: hk, set: new Set(scanExact(0)) };
+      wmsg.textContent = 'Found ' + wiz.set.size + ' candidates.\nTurn ' + hk + ' ON in game, then press step 2.';
+      el('[data-wstep2]').style.display = ''; el('[data-wcancel]').style.display = '';
+      return;
+    }
+    if (t.dataset.wstep2 !== undefined) {
+      const hit = scanExact(1).filter(i => wiz.set.has(i));
+      wres.textContent = hit.slice(0, 12).map(i => '0x' + i.toString(16)).join(' ');
+      if (!hit.length) { wmsg.textContent = 'No overlap. Cancel and retry — the flag may not be 0/1.'; return; }
+      if (hit.length === 1) {
+        slots[wiz.hack] = hit[0]; S[wiz.hack] = true; save();
+        wmsg.textContent = 'Bound ' + wiz.hack + ' to 0x' + hit[0].toString(16) + ' and enabled it.';
+        el('[data-wstep2]').style.display = 'none'; buildList(el('[data-search]').value); paint();
+        return;
+      }
+      wiz.set = new Set(hit);
+      wmsg.textContent = hit.length + ' left. Turn it OFF, step 1, then ON, step 2, until one remains.';
+      return;
+    }
+    if (t.dataset.wcancel !== undefined) { wiz = { hack: '', set: null }; wmsg.textContent = ''; wres.textContent = ''; el('[data-wstep2]').style.display = 'none'; el('[data-wcancel]').style.display = 'none'; return; }
+    if (t.dataset.scan !== undefined) { scanNear(Number(scanEl.value)); paint(); return; }
+    if (t.dataset.narrow !== undefined) { narrowNear(Number(scanEl.value)); paint(); return; }
+    if (t.dataset.write !== undefined) { writeAll(Number(writeEl.value)); return; }
+    if (t.dataset.freeze !== undefined) { freeze = !freeze; paint(); return; }
+    if (t.dataset.pin !== undefined) { if (!autoP || !autoP._rec) return; S.pinned = autoP._rec.fp; S.autoTarget = false; save(); paint(); return; }
+    if (t.dataset.safe !== undefined) { localStorage.removeItem('v1p:cfg'); localStorage.removeItem('v1p:keys'); location.reload(); return; }
+    if (t.dataset.preset) {
+      const p = t.dataset.preset;
+      if (p === 'perf') Object.assign(S, { scale: 0.55, fpsCap: 60, aa: true, wire: false, chams: false, fovCircle: false });
+      if (p === 'quality') Object.assign(S, { scale: 1, fpsCap: 0, aa: false, wire: true, wireMax: 200000 });
+      if (p === 'compat') Object.assign(S, { scale: 1, fpsCap: 0, aa: false, wire: false, chams: false });
+      if (p === 'reset') Object.assign(S, DEF);
+      save(); paint(); return;
+    }
+    if (t.dataset.hunt !== undefined) {
+      if (!huntList) huntList = ranked();
+      huntIdx++;
+      if (huntIdx >= huntList.length) { huntIdx = -1; huntList = null; autoP = null; }
+      else autoP = huntList[huntIdx].p;
+      paint(); return;
+    }
+    if (t.dataset.dump !== undefined) { outEl.value = report(); return; }
+    if (t.dataset.copy !== undefined) { navigator.clipboard.writeText(outEl.value).catch(() => { outEl.select(); document.execCommand('copy'); }); return; }
+  };
+
+  panel.oninput = e => {
+    const r = e.target.dataset.r;
+    if (r) {
+      S[r] = e.target.type === 'text' ? e.target.value : Number(e.target.value);
+      save();
+      if (r === 'scale') applyScale();
+      paint();
+    }
+    if (e.target.dataset.search !== undefined) buildList(e.target.value);
+  };
+
+  reopen.onclick = () => { reopen.style.display = 'none'; panel.style.display = 'block'; paint(); };
+
+  addEventListener('keydown', e => {
+    if (!listening) return;
+    e.preventDefault();
+    K[listening] = e.code;
+    listening = null;
+    save(); buildKeys();
+  });
+
+  addEventListener('keyup', e => {
+    if (listening || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+    for (const id in K) if (K[id] === e.code) { S[id] = !S[id]; save(); paint(); return; }
+    if (e.code === 'KeyH') {
+      if (!huntList) huntList = ranked();
+      huntIdx++;
+      if (huntIdx >= huntList.length) { huntIdx = -1; huntList = null; autoP = null; }
+      else autoP = huntList[huntIdx].p;
+      paint();
+    }
+    if (e.code === 'Slash') { const hid = panel.style.display === 'none'; panel.style.display = hid ? 'block' : 'none'; reopen.style.display = hid ? 'none' : 'block'; }
+  });
+})();
