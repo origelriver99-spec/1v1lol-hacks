@@ -1,14 +1,14 @@
 // ==UserScript==
-// @name         1v1.LOL panel v1.04
+// @name         1v1.LOL panel v1.05
 // @description  practice hack panel
-// @version      1.04
+// @version      1.05
 // @match        *://*/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
 (() => {
   if (window.__V1P) return;
-  window.__V1P = 'v1.04';
+  window.__V1P = 'v1.05';
   const H = location.hostname;
   if (H.indexOf('1v1lol') < 0 && H.indexOf('1v1.lol') < 0 && H.indexOf('1v1.school') < 0) return;
 
@@ -16,7 +16,8 @@
     esp: true, chams: false, xray: false, wire: false, cross: false, fovCircle: true, fps: true, draws: false,
     aim: false, aimLock: false, aimEvery: 2, smooth: 0.14, fov: 220, dead: 2, autoTarget: true, pinned: '',
     espCol: '#ff0000', wireMax: 60000, wireMode: 'world', scale: 1, fpsCap: 0, aa: false, opac: 0.96, build: '',
-    ammo: false, reload: false, firerate: false, damage: false, range: false, memHook: true
+    ammo: false, reload: false, firerate: false, damage: false, range: false,
+    panelOnly: false, hookGL: true, hookCanvas: true, hookRAF: true, hookWasm: true
   };
   const DEFK = { esp: 'KeyE', xray: 'KeyX', wire: 'KeyW', aim: 'KeyT', fly: 'KeyF', noclip: 'KeyN', tp: 'KeyC', build: 'KeyB', wall: 'KeyG', chams: 'KeyQ' };
   const TARGET = { ammo: 999, reload: 0, firerate: 0.01, damage: 50, range: 9999 };
@@ -67,27 +68,23 @@
       const sc = v => { const n = Math.round(v * S.scale); return Math.max(1, isFinite(n) ? n : v); };
       Object.defineProperty(glCanvas, 'width', { get() { return wd.get.call(this); }, set(v) { wd.set.call(this, sc(v)); } });
       Object.defineProperty(glCanvas, 'height', { get() { return hd.get.call(this); }, set(v) { hd.set.call(this, sc(v)); } });
-      if (glCanvas.clientWidth > 4) {
-        glCanvas.style.width = '100%';
-        glCanvas.style.height = '100%';
-      }
+      if (glCanvas.clientWidth > 4) { glCanvas.style.width = '100%'; glCanvas.style.height = '100%'; }
       dispatchEvent(new Event('resize'));
     } catch {}
   }
 
-  hook(HTMLCanvasElement.prototype, 'getContext', (t, th, a) => {
-    const isGL = typeof a[0] === 'string' && a[0].indexOf('webgl') > -1;
-    if (isGL && a[1] && typeof a[1] === 'object') {
-      a[1].preserveDrawingBuffer = true;
-      if (S.aa) { a[1].antialias = false; a[1].alpha = false; a[1].powerPreference = 'high-performance'; }
-    }
-    const r = Reflect.apply(t, th, a);
-    if (isGL && r && r.canvas && r.canvas !== glCanvas) {
-      glCanvas = r.canvas;
-      setTimeout(applyScale, 400);
-    }
-    return r;
-  });
+  if (!S.panelOnly && S.hookCanvas) {
+    hook(HTMLCanvasElement.prototype, 'getContext', (t, th, a) => {
+      const isGL = typeof a[0] === 'string' && a[0].indexOf('webgl') > -1;
+      if (isGL && a[1] && typeof a[1] === 'object') {
+        a[1].preserveDrawingBuffer = true;
+        if (S.aa) { a[1].antialias = false; a[1].alpha = false; a[1].powerPreference = 'high-performance'; }
+      }
+      const r = Reflect.apply(t, th, a);
+      if (isGL && r && r.canvas && r.canvas !== glCanvas) { glCanvas = r.canvas; setTimeout(applyScale, 400); }
+      return r;
+    });
+  }
 
   function hookProto(proto, tag) {
     if (!proto || proto.__v1p) return;
@@ -159,22 +156,26 @@
   }
 
   try {
-    hookProto(window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype, 'webgl2');
-    hookProto(window.WebGLRenderingContext && window.WebGLRenderingContext.prototype, 'webgl1');
-    hook(window, 'requestAnimationFrame', (t, th, a) => {
-      const run = () => { lastFrame = performance.now(); try { tick(); } catch (e) { fatal = String(e); } return Reflect.apply(t, th, a); };
-      a[0] = new Proxy(a[0], { apply(tt, tth, aa) {
-        if (!S.fpsCap) return run();
-        const wait = 1000 / S.fpsCap - (performance.now() - lastFrame);
-        if (wait < 1.5) return run();
-        return setTimeout(run, wait);
-      } });
-      return Reflect.apply(t, th, a);
-    });
+    if (!S.panelOnly && S.hookGL) {
+      hookProto(window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype, 'webgl2');
+      hookProto(window.WebGLRenderingContext && window.WebGLRenderingContext.prototype, 'webgl1');
+    }
+    if (!S.panelOnly && S.hookRAF) {
+      hook(window, 'requestAnimationFrame', (t, th, a) => {
+        const run = () => { lastFrame = performance.now(); try { tick(); } catch (e) { fatal = String(e); } return Reflect.apply(t, th, a); };
+        a[0] = new Proxy(a[0], { apply(tt, tth, aa) {
+          if (!S.fpsCap) return run();
+          const wait = 1000 / S.fpsCap - (performance.now() - lastFrame);
+          if (wait < 1.5) return run();
+          return setTimeout(run, wait);
+        } });
+        return Reflect.apply(t, th, a);
+      });
+    }
   } catch (e) { fatal = String(e); }
 
   function grab(i) { try { const m = i && i.exports && i.exports.memory; if (m && m.buffer) MEM = m; } catch {} }
-  if (S.memHook) {
+  if (!S.panelOnly && S.hookWasm) {
     try {
       for (const fn of ['instantiate', 'instantiateStreaming']) {
         if (!WebAssembly[fn]) continue;
@@ -264,55 +265,35 @@
 
   function report() {
     const top = ranked();
-    return ['=== 1v1 REPORT v1.04 ===', 'build: ' + (S.build || 'unset'), 'url: ' + location.href,
+    return ['=== 1v1 REPORT v1.05 ===', 'build: ' + (S.build || 'unset'), 'url: ' + location.href,
+      'hooks: panelOnly=' + S.panelOnly + ' gl=' + S.hookGL + ' canvas=' + S.hookCanvas + ' raf=' + S.hookRAF + ' wasm=' + S.hookWasm,
       'patched: ' + (patched.join(',') || 'NONE'), 'fatal: ' + (fatal || 'none'),
       'memory: ' + (MEM ? MEM.buffer.byteLength : 'NO'), 'canvas: ' + (glCanvas ? glCanvas.width + 'x' + glCanvas.height : 'none'),
-      'scaled: ' + scaled + ' scale: ' + S.scale + ' fps: ' + fps + ' draws: ' + dps, 'programs: ' + recs.length,
-      'target: ' + autoLabel + ' pinned: ' + (S.pinned || '-'), 'hunt: ' + (huntIdx >= 0 ? huntIdx : 'off'),
-      'slots: ' + JSON.stringify(slots), 'vslots: ' + JSON.stringify(vslots), '',
-      '--- ranked (fp | max | draws | ui | attrs | uni) ---',
-      ...top.slice(0, 20).map((r, i) => '#' + i + ' ' + r.fp + ' max=' + r.max + ' draws=' + r.n + ' ui=' + r.ui + ' attrs=' + r.attrs + ' uni=' + r.uni),
-      '', '--- top sources ---',
-      ...top.slice(0, 3).flatMap((r, i) => ['[#' + i + '] V: ' + r.vs.split('\n').join(' ').slice(0, 700), '[#' + i + '] F: ' + r.fs.split('\n').join(' ').slice(0, 350)]),
-      'settings: ' + JSON.stringify(S), 'keys: ' + JSON.stringify(K)].join('\n');
+      'fps: ' + fps + ' draws: ' + dps, 'programs: ' + recs.length, 'target: ' + autoLabel, '',
+      '--- ranked ---',
+      ...top.slice(0, 20).map((r, i) => '#' + i + ' ' + r.fp + ' max=' + r.max + ' draws=' + r.n + ' ui=' + r.ui),
+      'settings: ' + JSON.stringify(S)].join('\n');
   }
 
   const TIPS = {
-    esp: 'Players drawn solid through walls in the ESP colour.',
-    chams: 'Fills players at any distance, not just behind walls.',
-    xray: 'Terrain stops blocking your view.',
-    wire: 'Edge rendering, capped by max verts so heavy meshes stay solid.',
-    cross: 'Green cross at screen centre.',
-    fovCircle: 'Shows the aimbot search radius.',
-    fps: 'Frame counter in the footer.',
-    draws: 'Draw calls per second.',
-    aim: 'Pulls the crosshair to the nearest player inside the circle.',
-    aimLock: 'Only aim while the mouse is captured.',
-    aimEvery: 'Aim every Nth frame. Cheaper but slower to react.',
-    smooth: 'Distance covered per step. Low glides, high snaps.',
-    fov: 'Search radius in pixels.',
-    dead: 'Ignore offsets below this, kills jitter.',
-    espCol: 'ESP and aim colour.',
-    wireMax: 'Meshes above this stay solid in wireframe.',
-    wireMode: 'world = only players go wire, all = everything.',
-    scale: 'Internal resolution multiplier. Only applied once you move the slider.',
-    fpsCap: 'Frame cap. 0 = unlimited.',
-    aa: 'Antialiasing off at context creation. Needs reload.',
-    opac: 'Panel transparency.',
-    autoTarget: 'Learns which shader is the player.',
-    memHook: 'Hooks WebAssembly so the wizard can read memory. Turn off if the game will not boot.',
-    perf: 'Scale 0.55, 60 cap, no AA, wire off.',
-    wiz: 'Pick a hack, follow the two steps, it finds the flag and enables it.',
-    fly: 'Binds the airborne flag. Freezing keeps you up where WASD steers.',
-    noclip: 'Binds the inside-geometry flag.',
-    tp: 'Binds an address that changes as you move.',
-    build: 'Binds the placement-valid flag.',
-    wall: 'Binds the penetration flag.',
-    ammo: 'Freezes the magazine count high. Find it while holding your gun.',
-    reload: 'Freezes the reload timer at 0.',
-    firerate: 'Freezes the shot delay near zero.',
-    damage: 'Freezes damage at 50.',
-    range: 'Freezes bullet range high.'
+    esp: 'Players drawn solid through walls.', chams: 'Fills players at any distance.', xray: 'Terrain stops blocking your view.',
+    wire: 'Edge rendering, capped by max verts.', cross: 'Green cross at screen centre.', fovCircle: 'Shows the aim radius.',
+    fps: 'Frame counter.', draws: 'Draw calls per second.', aim: 'Pulls the crosshair to the nearest player.',
+    aimLock: 'Only aim while captured.', aimEvery: 'Aim every Nth frame.', smooth: 'Distance per step. Low glides, high snaps.',
+    fov: 'Search radius in pixels.', dead: 'Ignore tiny offsets.', espCol: 'ESP and aim colour.',
+    wireMax: 'Meshes above this stay solid.', wireMode: 'world = players only, all = everything.',
+    scale: 'Resolution multiplier, applied when you move the slider.', fpsCap: 'Frame cap, 0 = unlimited.',
+    aa: 'Antialias off at context creation, needs reload.', opac: 'Panel transparency.',
+    autoTarget: 'Learns which shader is the player.', wiz: 'Two steps, finds the flag, enables it.',
+    fly: 'Binds the airborne flag.', noclip: 'Binds the inside-geometry flag.', tp: 'Binds a position address.',
+    build: 'Binds the placement-valid flag.', wall: 'Binds the penetration flag.',
+    ammo: 'Freezes magazine count high.', reload: 'Freezes reload timer at 0.', firerate: 'Freezes shot delay near zero.',
+    damage: 'Freezes damage at 50.', range: 'Freezes bullet range high.',
+    panelOnly: 'Installs no hooks at all. Use this to confirm the panel itself is harmless.',
+    hookGL: 'Hooks WebGL draw and shader calls. This is what ESP and aim run on.',
+    hookCanvas: 'Hooks getContext for preserveDrawingBuffer. Needed for aim.',
+    hookRAF: 'Hooks the frame loop for the aim tick.',
+    hookWasm: 'Hooks WebAssembly for memory access. The wizard needs it.'
   };
 
   const HACKS = [
@@ -377,7 +358,7 @@ background:#0d1117;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px
   panel.id = 'x1v';
   panel.style.opacity = S.opac;
   panel.innerHTML = `
-  <div class="hd"><b>1v1 panel v1.04</b><span class="cl" data-x>✕</span></div>
+  <div class="hd"><b>1v1 panel v1.05</b><span class="cl" data-x>✕</span></div>
   <div class="tabs">
     <span class="tab on" data-t="hacks">hacks</span><span class="tab" data-t="wizard">wizard</span>
     <span class="tab" data-t="settings">settings</span><span class="tab" data-t="keys">keys</span>
@@ -404,6 +385,13 @@ background:#0d1117;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px
       <div data-wres style="font-size:10px;color:#3fb950;max-height:70px;overflow:auto"></div>
     </div>
     <div class="vw" data-v="settings">
+      <div class="grp">hooks (reload after changing)</div>
+      <div class="row"><span class="nm" data-k="panelOnly">panel only</span><span class="q" data-tip="panelOnly">?</span><button data-sw="panelOnly"></button></div>
+      <div class="row"><span class="nm" data-k="hookGL">gl hooks</span><span class="q" data-tip="hookGL">?</span><button data-sw="hookGL"></button></div>
+      <div class="row"><span class="nm" data-k="hookCanvas">canvas hook</span><span class="q" data-tip="hookCanvas">?</span><button data-sw="hookCanvas"></button></div>
+      <div class="row"><span class="nm" data-k="hookRAF">frame hook</span><span class="q" data-tip="hookRAF">?</span><button data-sw="hookRAF"></button></div>
+      <div class="row"><span class="nm" data-k="hookWasm">wasm hook</span><span class="q" data-tip="hookWasm">?</span><button data-sw="hookWasm"></button></div>
+      <div class="grp">aim</div>
       <div class="lbl"><span>smooth <span data-v2="smooth"></span></span><span class="q" data-tip="smooth">?</span></div>
       <input type="range" data-r="smooth" min="0.03" max="0.5" step="0.01">
       <div class="lbl"><span>fov <span data-v2="fov"></span></span><span class="q" data-tip="fov">?</span></div>
@@ -412,6 +400,7 @@ background:#0d1117;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px
       <input type="range" data-r="dead" min="0" max="20" step="1">
       <div class="lbl"><span>aim every N frames <span data-v2="aimEvery"></span></span><span class="q" data-tip="aimEvery">?</span></div>
       <input type="range" data-r="aimEvery" min="1" max="5" step="1">
+      <div class="grp">render</div>
       <div class="lbl"><span>wire max verts <span data-v2="wireMax"></span></span><span class="q" data-tip="wireMax">?</span></div>
       <input type="range" data-r="wireMax" min="5000" max="300000" step="5000">
       <div class="lbl"><span>render scale <span data-v2="scale"></span></span><span class="q" data-tip="scale">?</span></div>
@@ -439,9 +428,8 @@ background:#0d1117;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px
     </div>
     <div class="vw" data-v="info">
       <div style="color:#8b949e;line-height:1.65">
-        <b style="color:#c9d1d9">1v1 panel v1.04</b><br>
-        Canvas tampering is now opt-in: scale only applies after you move the slider, and only to the WebGL canvas.<br><br>
-        If the game will not boot, press compat, or turn memHook off and reload, then tell me which one fixed it.<br><br>
+        <b style="color:#c9d1d9">1v1 panel v1.05</b><br>
+        If the game will not load, turn on <b>panel only</b>, reload, then re-enable one hook at a time until it breaks again. Tell me which one.<br><br>
         <b>Build</b><br>
         <input type="text" data-r="build" placeholder="e.g. v1.02">
         <div class="st"><button class="dg" data-safe>safe reset + reload</button></div>
@@ -552,16 +540,9 @@ background:#0d1117;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px
     if (ks) { listening = ks.dataset.kset; panel.querySelectorAll('[data-kset]').forEach(b => b.classList.toggle('listen', b === ks)); ks.textContent = '…'; return; }
     const sw = t.closest('[data-sw]'); if (sw) { const k = sw.dataset.sw; S[k] = !S[k]; save(); paint(); return; }
     const nm = t.closest('.nm'); if (nm && nm.dataset.k) { const k = nm.dataset.k; S[k] = !S[k]; save(); paint(); return; }
-    const fi = t.closest('[data-find]');
-    if (fi) { scanNear(SUGGEST[fi.dataset.find]); paint(); return; }
+    const fi = t.closest('[data-find]'); if (fi) { scanNear(SUGGEST[fi.dataset.find]); paint(); return; }
     const bi = t.closest('[data-bind]');
-    if (bi) {
-      const k = bi.dataset.bind;
-      if (!scanRes.length) { outEl.value = 'nothing scanned — press find first'; return; }
-      vslots[k] = { a: scanRes[0], v: TARGET[k] };
-      S[k] = true; save(); paint();
-      return;
-    }
+    if (bi) { const k = bi.dataset.bind; if (!scanRes.length) return; vslots[k] = { a: scanRes[0], v: TARGET[k] }; S[k] = true; save(); paint(); return; }
     if (t.dataset.x !== undefined) { panel.style.display = 'none'; reopen.style.display = 'block'; return; }
     if (t.dataset.wstart !== undefined) {
       const hk = el('[data-whack]').value;
@@ -613,12 +594,7 @@ background:#0d1117;border:1px solid #30363d;border-radius:10px;box-shadow:0 12px
 
   panel.oninput = e => {
     const r = e.target.dataset.r;
-    if (r) {
-      S[r] = e.target.type === 'text' ? e.target.value : Number(e.target.value);
-      save();
-      if (r === 'scale') applyScale();
-      paint();
-    }
+    if (r) { S[r] = e.target.type === 'text' ? e.target.value : Number(e.target.value); save(); if (r === 'scale') applyScale(); paint(); }
     if (e.target.dataset.search !== undefined) buildList(e.target.value);
   };
 
